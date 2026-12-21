@@ -33,3 +33,35 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Claude Code / AI agent files
+.claude/
+.claude.json
+CLAUDE.md
+CLAUDE.local.md
+**/CLAUDE.md
+**/CLAUDE.local.md
+.mcp.json
+.claudeignore
+
+# Project instructions
+INSTRUCTION.md
+instruction.md
+
+# IDE / editor files
+.vscode/
+.fleet/
+.cursor/
+.windsurf/
+*.code-workspace
+*.ipr
+*.iws
+out/
+.project
+.classpath
+.settings/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db

@@ -1,0 +1,50 @@
+{
+  "name": "baseline",
+  "version": "1.0.0",
+  "main": "expo-router/entry",
+  "dependencies": {
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "@react-native-firebase/ai": "^27.2.0",
+    "@react-native-firebase/app": "^27.2.0",
+    "@react-native-firebase/app-check": "^27.2.0",
+    "@react-native-google-signin/google-signin": "^17.0.0",
+    "expo": "~58.1.4",
+    "expo-constants": "~58.0.16",
+    "expo-dev-client": "~58.0.23",
+    "expo-linking": "~58.0.17",
+    "expo-router": "~58.1.1",
+    "expo-status-bar": "~58.0.6",
+    "firebase": "^13.5.1",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.31.0",
+    "react-native-svg": "15.16.0"
+  },
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "@types/react": "~19.3.0",
+    "firebase-admin": "^14.7.0",
+    "jest": "^30.5.2",
+    "jest-expo": "^58.0.17",
+    "typescript": "~6.0.3"
+  },
+  "scripts": {
+    "start": "expo start",
+    "android": "expo run:android",
+    "test": "jest",
+    "typecheck": "tsc --noEmit",
+    "seed:resources": "node --env-file=.env --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/seed-resources.mjs",
+    "emulators": "npx firebase-tools@latest emulators:start --only auth,firestore --project demo-baseline"
+  },
+  "private": true,
+  "jest": {
+    "preset": "jest-expo",
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "/android/",
+      "/ios/"
+    ]
+  }
+}

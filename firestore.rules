@@ -1,0 +1,31 @@
+rules_version = '2';
+
+// Deploy with: firebase deploy --only firestore:rules
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // True only for the signed-in owner of this user id.
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // A user can read and write only their own document...
+    match /users/{uid} {
+      allow read, write: if isOwner(uid);
+
+      // ...and everything under it (days, checkins). {document=**} matches any depth.
+      match /{document=**} {
+        allow read, write: if isOwner(uid);
+      }
+    }
+
+    // Any signed-in user can read the resource list. Nobody can write it from the app;
+    // it is seeded with the Admin SDK (npm run seed:resources), which bypasses these rules.
+    match /resources/{id} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+
+    // Everything else is denied by default (no rule = no access).
+  }
+}

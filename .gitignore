@@ -65,3 +65,32 @@ out/
 *~
 .DS_Store
 Thumbs.db
+
+# Node / Expo
+node_modules/
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+.metro-health-check*
+npm-debug.*
+*.tsbuildinfo
+
+# Generated native folders (Continuous Native Generation: rebuilt by expo prebuild)
+/android
+/ios
+
+# Secrets and local config
+.env
+.env*.local
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+GoogleService-Info.plist
+service-account*.json
+*-firebase-adminsdk-*.json
+
+# AI agent files
+AGENTS.md

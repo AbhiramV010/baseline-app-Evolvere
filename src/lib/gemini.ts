@@ -8,10 +8,13 @@
 // Firebase AI Logic in React Native is the @react-native-firebase/ai package. It
 // reads the Firebase project from google-services.json, so no Gemini API key is in
 // the app. App Check proves requests come from this real app (debug provider in dev).
+//
+// Those packages are loaded with import() on the first check-in, not at the top of the
+// file: @react-native-firebase/ai has a circular import that crashes the web app at
+// startup. This app has no Gemini setup for web, so web always shows the fallback.
 
-import { getAI, getGenerativeModel, Schema } from '@react-native-firebase/ai';
-import { getApp } from '@react-native-firebase/app';
-import { initializeAppCheck, ReactNativeFirebaseAppCheckProvider } from '@react-native-firebase/app-check';
+import type { AI } from '@react-native-firebase/ai';
+import { Platform } from 'react-native';
 import { METRICS } from './baseline';
 import type { Baseline, DayMetrics, MetricKey, Resource } from './types';
 
@@ -110,9 +113,15 @@ export function parseGeminiResponse(
   return { summary: trimmed, resourceIds: ids.slice(0, MAX_RESOURCES) };
 }
 
-let ai: ReturnType<typeof getAI> | null = null;
-function getAIInstance() {
+let ai: AI | null = null;
+async function getAIInstance(): Promise<AI> {
   if (ai) return ai;
+  const [{ getAI }, { getApp }, { initializeAppCheck, ReactNativeFirebaseAppCheckProvider }] = await Promise.all([
+    import('@react-native-firebase/ai'),
+    import('@react-native-firebase/app'),
+    import('@react-native-firebase/app-check'),
+  ]);
+  if (ai) return ai; // another call finished setting up while the packages loaded
   const app = getApp();
   const provider = new ReactNativeFirebaseAppCheckProvider();
   // Emulators can't pass Play Integrity, so dev builds use the debug provider.
@@ -127,8 +136,10 @@ function getAIInstance() {
 export async function getCheckInSummary(input: CheckInInput, defaultIds: string[]): Promise<CheckInResult> {
   const allowedIds = input.resources.map((r) => r.id);
   const fallback: CheckInResult = { summary: FALLBACK_SUMMARY, resourceIds: defaultIds, usedFallback: true };
+  if (Platform.OS === 'web') return fallback;
   try {
-    const model = getGenerativeModel(getAIInstance(), {
+    const { getGenerativeModel, Schema } = await import('@react-native-firebase/ai');
+    const model = getGenerativeModel(await getAIInstance(), {
       model: GEMINI_MODEL,
       generationConfig: {
         responseMimeType: 'application/json',

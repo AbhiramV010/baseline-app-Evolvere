@@ -1,5 +1,5 @@
 {
-  "name": "baseline",
+  "name": "kilter",
   "version": "1.0.0",
   "main": "expo-router/entry",
   "dependencies": {
@@ -38,7 +38,7 @@
     "test": "jest",
     "typecheck": "tsc --noEmit",
     "seed:resources": "node --env-file=.env --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/seed-resources.mjs",
-    "emulators": "npx firebase-tools@latest emulators:start --only auth,firestore --project demo-baseline"
+    "emulators": "npx firebase-tools@latest emulators:start --only auth,firestore --project demo-kilter"
   },
   "private": true,
   "jest": {

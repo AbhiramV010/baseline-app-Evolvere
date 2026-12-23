@@ -43,9 +43,9 @@ export const db: Firestore = getFirestore(app);
 
 // Optional, dev only: point at the local Firebase emulators instead of the real project
 // (npm run emulators). 127.0.0.1 works on the Android emulator after `adb reverse`.
-const emulatorFlag = globalThis as { __baselineEmulators?: boolean };
-if (__DEV__ && process.env.EXPO_PUBLIC_USE_FIREBASE_EMULATORS === '1' && !emulatorFlag.__baselineEmulators) {
+const emulatorFlag = globalThis as { __kilterEmulators?: boolean };
+if (__DEV__ && process.env.EXPO_PUBLIC_USE_FIREBASE_EMULATORS === '1' && !emulatorFlag.__kilterEmulators) {
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
   connectFirestoreEmulator(db, '127.0.0.1', 8080);
-  emulatorFlag.__baselineEmulators = true; // connecting twice throws on Fast Refresh
+  emulatorFlag.__kilterEmulators = true; // connecting twice throws on Fast Refresh
 }

@@ -36,7 +36,7 @@ export default function Consent() {
   return (
     <Screen bottom={<Button title="I understand, continue" onPress={onAgree} loading={busy} />}>
       <Title>Before you connect</Title>
-      <Body muted>Here's exactly what Baseline does with your data.</Body>
+      <Body muted>Here's exactly what Kilter does with your data.</Body>
       <Card style={{ paddingVertical: spacing.xs }}>
         <Section heading="What we read">
           Three numbers per day from your Fitbit, through Google Health, with read-only access: minutes asleep, resting
@@ -58,8 +58,8 @@ export default function Consent() {
           Settings → Delete my data erases everything we've stored and signs you out. Settings → Disconnect Fitbit stops
           all reading at any time.
         </Section>
-        <Section heading="What Baseline is not" last>
-          Baseline is not a medical device and never diagnoses anything. It only describes changes compared with your
+        <Section heading="What Kilter is not" last>
+          Kilter is not a medical device and never diagnoses anything. It only describes changes compared with your
           own usual.
         </Section>
       </Card>

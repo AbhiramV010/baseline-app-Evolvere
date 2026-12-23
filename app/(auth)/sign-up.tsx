@@ -29,7 +29,7 @@ export default function SignUp() {
     <Screen>
       <Brand />
       <Title>Create your account</Title>
-      <Body muted>Baseline learns what's usual for you and checks in when things change.</Body>
+      <Body muted>Kilter learns what's usual for you and checks in when things change.</Body>
       {error && <Notice>{error}</Notice>}
       <Field label="First name (optional)" value={name} onChangeText={setName} autoComplete="given-name" />
       <Field

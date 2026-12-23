@@ -1,8 +1,8 @@
-# Baseline
+# Kilter
 
-Baseline is an Android app for students. It learns what's normal for *your* body from your Fitbit (sleep, resting heart rate and heart rate variability). If your numbers are off your usual for 3 days in a row, it gently checks in. After a check-in, Gemini writes a two-sentence summary and picks 2–3 resources from a fixed list.
+Kilter is an Android app for students. It learns what's normal for *your* body from your Fitbit (sleep, resting heart rate and heart rate variability). If your numbers are off your usual for 3 days in a row, it gently checks in. After a check-in, Gemini writes a two-sentence summary and picks 2–3 resources from a fixed list.
 
-Baseline never diagnoses anything. It only describes changes compared with your own usual, for example "lower than your usual".
+Kilter never diagnoses anything. It only describes changes compared with your own usual, for example "lower than your usual".
 
 ## Screenshots
 
@@ -91,7 +91,7 @@ In the [Google Cloud console](https://console.cloud.google.com), use the project
    `https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly`.
 3. **Credentials → Create OAuth client ID → Android**: package `com.baseline.app`, plus the SHA-1 of the debug keystore. To get it, run `npx expo prebuild -p android`, then `cd android && ./gradlew signingReport` (use the `debug` variant). No client secret is created or needed.
 
-In testing mode Google expires the login every 7 days. Baseline then sends you back to Connect with a message saying so.
+In testing mode Google expires the login every 7 days. Kilter then sends you back to Connect with a message saying so.
 
 ### 5. Run
 
@@ -114,7 +114,7 @@ Tap **Try demo data** on the Connect screen. It needs no Google login, so review
 To click through the whole app (sign-up, consent, demo data, check-ins, delete) before setting up Firebase:
 
 1. Start the emulators: `npm run emulators`. This needs Java 21 or newer, and the first run downloads `firebase-tools`.
-2. In `.env`, set `EXPO_PUBLIC_USE_FIREBASE_EMULATORS=1` and `EXPO_PUBLIC_FIREBASE_PROJECT_ID=demo-baseline`. Any non-empty placeholder works for the other `EXPO_PUBLIC_FIREBASE_*` values.
+2. In `.env`, set `EXPO_PUBLIC_USE_FIREBASE_EMULATORS=1` and `EXPO_PUBLIC_FIREBASE_PROJECT_ID=demo-kilter`. Any non-empty placeholder works for the other `EXPO_PUBLIC_FIREBASE_*` values.
 3. Forward the emulator ports to the Android emulator: `adb reverse tcp:9099 tcp:9099` and `adb reverse tcp:8080 tcp:8080`.
 4. Run the app. Gemini needs a real project, so check-ins show the fallback summary and resources. The native build still needs a `google-services.json`, but for this mode a placeholder file with package `com.baseline.app` is enough.
 

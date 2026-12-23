@@ -19,7 +19,7 @@ export default function Settings() {
     setBusy('disconnect');
     setError(null);
     try {
-      if (isFitbit) await disconnectGoogleHealth(); // revokes Baseline's Google access
+      if (isFitbit) await disconnectGoogleHealth(); // revokes Kilter's Google access
       // Clearing the source closes the tabs; the guards in _layout.tsx then open Connect.
       await updateUserDoc(uid, { source: null });
     } catch {
@@ -31,7 +31,7 @@ export default function Settings() {
   function confirmDelete() {
     Alert.alert(
       'Delete all your data?',
-      'This permanently deletes your daily numbers, check-ins and settings from Baseline, then signs you out. It cannot be undone.',
+      'This permanently deletes your daily numbers, check-ins and settings from Kilter, then signs you out. It cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete', style: 'destructive', onPress: onDelete },
@@ -92,7 +92,7 @@ export default function Settings() {
         <Text style={styles.rowValue}>{sourceLabel}</Text>
         <Text style={styles.help}>
           {isFitbit
-            ? 'Disconnecting revokes Baseline’s access to Google Health right away. Your past daily numbers stay until you delete them.'
+            ? 'Disconnecting revokes Kilter’s access to Google Health right away. Your past daily numbers stay until you delete them.'
             : 'Switch to your Fitbit, or reload the demo data.'}
         </Text>
         <Button
@@ -108,7 +108,7 @@ export default function Settings() {
       <SectionLabel>Your data</SectionLabel>
       <Card>
         <Text style={styles.help}>
-          Permanently deletes your daily numbers, check-ins and settings from Baseline, then signs you out.
+          Permanently deletes your daily numbers, check-ins and settings from Kilter, then signs you out.
         </Text>
         <Button
           title="Delete my data"

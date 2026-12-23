@@ -133,7 +133,7 @@ async function listDataPoints(dataType: string, filter: string): Promise<any[]> 
       const body = await res.text();
       // 403 with a scope error means the user didn't grant (or no longer grants) access.
       if (res.status === 403 && /SCOPE|PERMISSION_DENIED/i.test(body) && !/has not been used|is disabled/i.test(body)) {
-        throw new GoogleHealthAuthError('Baseline needs permission to read your sleep and heart data. Please connect again.');
+        throw new GoogleHealthAuthError('Kilter needs permission to read your sleep and heart data. Please connect again.');
       }
       throw new Error(`Google Health API error ${res.status} for ${dataType}: ${body.slice(0, 300)}`);
     }

@@ -4,18 +4,19 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
 // google-services.json is gitignored; GOOGLE_SERVICES_JSON lets you keep it anywhere.
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
-  name: 'Baseline',
-  slug: 'baseline',
-  scheme: 'baseline',
+  name: 'Kilter',
+  slug: 'kilter',
+  scheme: 'kilter',
   version: '1.0.0',
   orientation: 'portrait',
   icon: './assets/icon.png',
   android: {
-    // Must match the Android app in Firebase and the Android OAuth client in Google Cloud.
+    // Must match the Android app in Firebase and the Android OAuth client in Google Cloud,
+    // so it keeps the app's old name.
     package: 'com.baseline.app',
     googleServicesFile: process.env.GOOGLE_SERVICES_JSON || './google-services.json',
     adaptiveIcon: {
-      backgroundColor: '#E6F4FE',
+      backgroundColor: '#3D5AFE',
       foregroundImage: './assets/android-icon-foreground.png',
       backgroundImage: './assets/android-icon-background.png',
       monochromeImage: './assets/android-icon-monochrome.png',

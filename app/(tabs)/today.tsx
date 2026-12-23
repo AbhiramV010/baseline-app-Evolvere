@@ -115,7 +115,7 @@ export default function Today() {
         <Button title="Check in anyway" variant="secondary" onPress={() => router.push('/check-in')} />
       )}
       <Text style={styles.footnote}>
-        Your usual is the middle value of your last {THRESHOLDS.windowDays} days. Baseline describes changes; it
+        Your usual is the middle value of your last {THRESHOLDS.windowDays} days. Kilter describes changes; it
         doesn't diagnose anything.
       </Text>
     </Screen>

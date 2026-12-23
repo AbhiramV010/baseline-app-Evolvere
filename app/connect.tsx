@@ -56,17 +56,17 @@ export default function Connect() {
   return (
     <Screen>
       <Title>Connect your data</Title>
-      <Body muted>Baseline needs a few weeks of daily numbers to learn what's usual for you.</Body>
+      <Body muted>Kilter needs a few weeks of daily numbers to learn what's usual for you.</Body>
       {reason === 'expired' && (
         <Notice tone="info">
-          Your Fitbit connection has expired. While Baseline is in testing, Google asks you to sign in again every 7
+          Your Fitbit connection has expired. While Kilter is in testing, Google asks you to sign in again every 7
           days. Tap "Connect Fitbit" to keep going.
         </Notice>
       )}
       {error && <Notice>{error}</Notice>}
       <Card>
         <Text style={styles.cardTitle}>Fitbit</Text>
-        <Body muted>Through Google Health. Baseline only asks to read sleep and heart data.</Body>
+        <Body muted>Through Google Health. Kilter only asks to read sleep and heart data.</Body>
         <Button
           title="Connect Fitbit"
           onPress={onConnectFitbit}

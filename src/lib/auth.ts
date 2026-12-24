@@ -3,8 +3,11 @@
 // this file just exposes the actions and turns Firebase errors into plain English.
 
 import {
+  EmailAuthProvider,
   createUserWithEmailAndPassword,
+  deleteUser,
   onAuthStateChanged,
+  reauthenticateWithCredential,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
@@ -34,6 +37,22 @@ export function signOut(): Promise<void> {
 
 export function sendPasswordReset(email: string): Promise<void> {
   return sendPasswordResetEmail(auth, email.trim());
+}
+
+/**
+ * Checks the signed-in user's password with Firebase. This also counts as a fresh sign-in,
+ * which Firebase requires before it will delete an account.
+ */
+export async function confirmPassword(password: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user?.email) throw new Error('Nobody is signed in');
+  await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
+}
+
+/** Deletes the sign-in account (email and name), which also signs out. Call confirmPassword first. */
+export async function deleteAccount(): Promise<void> {
+  if (!auth.currentUser) throw new Error('Nobody is signed in');
+  await deleteUser(auth.currentUser);
 }
 
 /** Calls back with the signed-in user (or null). Firebase restores the saved session on app start. */

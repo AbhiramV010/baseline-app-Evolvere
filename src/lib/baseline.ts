@@ -111,9 +111,11 @@ export function compareToUsual(
   return 'usual';
 }
 
+const hasData = (day: DayMetrics) => METRICS.some((key) => day[key] != null);
+
 /** Days that have at least one value. Used for the "learning your baseline" countdown. */
 export function countDaysWithData(days: DayMetrics[]): number {
-  return normalize(days).filter((d) => METRICS.some((key) => d[key] != null)).length;
+  return normalize(days).filter(hasData).length;
 }
 
 export interface Evaluation {
@@ -122,20 +124,25 @@ export interface Evaluation {
   learning: boolean; // true until minDaysBeforeFlags days of data exist
   latest: DayMetrics | null; // newest day we have
   offStreak: number; // how many days in a row, ending at the newest day, were off
+  stale: boolean; // newest data is older than yesterday, too old to act on
   flagged: boolean; // true when the app should invite a check-in
 }
 
 /**
  * Puts it all together for the Today screen.
  * The user is flagged when the last `streakDays` calendar days are all off.
- * A missing day breaks the streak, so gaps in the data never cause a flag.
+ * A missing day breaks the streak, so gaps in the data never cause a flag, and neither does
+ * an old streak: the newest day with data must be today or yesterday.
  */
-export function evaluate(days: DayMetrics[], t: Thresholds = THRESHOLDS): Evaluation {
+export function evaluate(days: DayMetrics[], today: string, t: Thresholds = THRESHOLDS): Evaluation {
   const sorted = normalize(days);
   const baseline = computeBaseline(sorted, t);
   const daysWithData = countDaysWithData(sorted);
   const learning = daysWithData < t.minDaysBeforeFlags;
   const latest = sorted.length ? sorted[sorted.length - 1] : null;
+
+  const newestWithData = sorted.filter(hasData).at(-1);
+  const stale = !!newestWithData && newestWithData.date < addDays(today, -t.maxDaysSinceLatest);
 
   // Walk backwards one calendar day at a time from the newest day.
   const byDate = new Map(sorted.map((d) => [d.date, d]));
@@ -154,6 +161,7 @@ export function evaluate(days: DayMetrics[], t: Thresholds = THRESHOLDS): Evalua
     learning,
     latest,
     offStreak,
-    flagged: !learning && offStreak >= t.streakDays,
+    stale,
+    flagged: !learning && !stale && offStreak >= t.streakDays,
   };
 }

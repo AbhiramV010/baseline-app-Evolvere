@@ -51,8 +51,8 @@ export default function SignIn() {
   return (
     <Screen>
       <Brand />
-      <Title>Welcome back</Title>
-      <Body muted>Sign in to see how you're doing compared with your usual.</Body>
+      <Title>Sign in</Title>
+      <Body muted>See how you're doing compared with your usual.</Body>
       {error && <Notice>{error}</Notice>}
       {info && <Notice tone="success">{info}</Notice>}
       <Field
@@ -75,7 +75,7 @@ export default function SignIn() {
       />
       <Button title="Sign in" onPress={onSignIn} loading={busy === 'signin'} disabled={!!busy} />
       <Button title="Forgot password?" variant="link" onPress={onForgotPassword} loading={busy === 'reset'} disabled={!!busy} />
-      <Button title="New here? Create an account" variant="secondary" onPress={() => router.replace('/sign-up')} disabled={!!busy} />
+      <Button title="New here? Create an account" variant="link" onPress={() => router.replace('/sign-up')} disabled={!!busy} />
     </Screen>
   );
 }

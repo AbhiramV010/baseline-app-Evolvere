@@ -9,13 +9,53 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == uid;
     }
 
-    // A user can read and write only their own document...
-    match /users/{uid} {
-      allow read, write: if isOwner(uid);
+    // The fields a write leaves behind (after merging with what was there).
+    function data() {
+      return request.resource.data;
+    }
 
-      // ...and everything under it (days, checkins). {document=**} matches any depth.
-      match /{document=**} {
-        allow read, write: if isOwner(uid);
+    function isSource(value) {
+      return value in ['google-health', 'manual', 'demo'];
+    }
+
+    // Must match src/config/routes.ts. null means the crisis screen was shown.
+    function isRouteOrNull(value) {
+      return value == null || value in ['wind-down', 'brain-dump', 'reach-out', 'reset', 'resources'];
+    }
+
+    // Must match src/config/checkInOptions.ts.
+    function areOptions(value) {
+      return value is list
+        && value.hasOnly(['sleep', 'school', 'people', 'worry', 'low-energy', 'not-sure', 'unsafe']);
+    }
+
+    // A user can read, write and delete only their own document...
+    match /users/{uid} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && (data().get('source', null) == null || isSource(data().source))
+        && data().get('isAdult', false) is bool
+        && data().get('consentScope', 'sample-data') in ['sample-data', 'real-data'];
+
+      // ...their own daily numbers...
+      match /days/{date} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && data().date == date && isSource(data().source);
+      }
+
+      // ...and their own check-ins, which can be added or deleted but not changed.
+      match /checkins/{id} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && data().keys().hasOnly(['date', 'mood', 'options', 'note', 'summary', 'primaryRouteId', 'backupRouteId', 'sample'])
+          && data().date is string
+          && data().mood is int && data().mood >= 1 && data().mood <= 5
+          && areOptions(data().options)
+          && data().note is string && data().note.size() <= 500
+          && data().summary is string && data().summary.size() <= 1000
+          && isRouteOrNull(data().primaryRouteId)
+          && isRouteOrNull(data().backupRouteId)
+          && data().sample is bool;
       }
     }
 

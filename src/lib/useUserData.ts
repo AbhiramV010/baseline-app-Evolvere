@@ -21,6 +21,7 @@ export function useUserData({ syncGoogle = false }: { syncGoogle?: boolean } = {
   const { user, profile } = useSession();
   const uid = user?.uid ?? null;
   const source = profile?.source ?? null;
+  const scenario = profile?.demoScenario ?? 'exams'; // demo data saved before scenarios existed was closest to this one
   const [days, setDays] = useState<DayMetrics[]>([]);
   const [checkIns, setCheckIns] = useState<CheckIn[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,9 +41,9 @@ export function useUserData({ syncGoogle = false }: { syncGoogle?: boolean } = {
         }
         const since = addDays(todayKey(), -LOOKBACK_DAYS);
         let [d, c] = await Promise.all([loadDays(uid, since), loadCheckIns(uid, addDays(todayKey(), -35))]);
-        // Keep demo data ending today, so reviewers always see the banner whatever day they open the app.
+        // Keep demo data ending today, so each scenario looks the same whatever day the app is opened.
         if (syncGoogle && source === 'demo' && (d.length === 0 || d[d.length - 1].date < todayKey())) {
-          await loadDemoData(uid);
+          await loadDemoData(uid, scenario);
           d = await loadDays(uid, since);
         }
         setDays(d);
@@ -61,7 +62,7 @@ export function useUserData({ syncGoogle = false }: { syncGoogle?: boolean } = {
         setRefreshing(false);
       }
     },
-    [uid, source, syncGoogle],
+    [uid, source, scenario, syncGoogle],
   );
 
   useFocusEffect(

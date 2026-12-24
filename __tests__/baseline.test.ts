@@ -12,6 +12,7 @@ import {
 import { addDays } from '../src/lib/dates';
 import type { DayMetrics } from '../src/lib/types';
 
+const TODAY = '2026-12-20';
 const USUAL = { sleepMin: 450, restingHr: 60, hrv: 50 };
 
 /** n usual days ending on `end`, oldest first. */
@@ -88,14 +89,14 @@ describe('evaluate', () => {
       '2026-12-19': offDay,
       '2026-12-20': offDay,
     });
-    const result = evaluate(days);
+    const result = evaluate(days, TODAY);
     expect(result.offStreak).toBe(3);
     expect(result.flagged).toBe(true);
   });
 
   it('does not flag after only 2 off days', () => {
     const days = withChanges(usualDays(20), { '2026-12-19': offDay, '2026-12-20': offDay });
-    expect(evaluate(days).flagged).toBe(false);
+    expect(evaluate(days, TODAY).flagged).toBe(false);
   });
 
   it('does not flag if the streak is not at the end', () => {
@@ -104,14 +105,14 @@ describe('evaluate', () => {
       '2026-12-18': offDay,
       '2026-12-19': offDay,
     });
-    expect(evaluate(days).flagged).toBe(false);
+    expect(evaluate(days, TODAY).flagged).toBe(false);
   });
 
   it('does not flag while still learning (fewer than minDaysBeforeFlags days)', () => {
     const days = usualDays(THRESHOLDS.minDaysBeforeFlags - 1).map((d, i, all) =>
       i >= all.length - 3 ? { ...d, ...offDay } : d,
     );
-    const result = evaluate(days);
+    const result = evaluate(days, TODAY);
     expect(result.learning).toBe(true);
     expect(result.flagged).toBe(false);
   });
@@ -120,8 +121,35 @@ describe('evaluate', () => {
     const days = withChanges(usualDays(20), { '2026-12-18': offDay, '2026-12-20': offDay }).filter(
       (d) => d.date !== '2026-12-19',
     );
-    expect(evaluate(days).offStreak).toBe(1);
-    expect(evaluate(days).flagged).toBe(false);
+    expect(evaluate(days, TODAY).offStreak).toBe(1);
+    expect(evaluate(days, TODAY).flagged).toBe(false);
+  });
+
+  describe('only flags on recent data', () => {
+    const flaggedDays = withChanges(usualDays(20), {
+      '2026-12-18': offDay,
+      '2026-12-19': offDay,
+      '2026-12-20': offDay,
+    });
+
+    it('flags when the newest day is today or yesterday', () => {
+      expect(evaluate(flaggedDays, '2026-12-20').flagged).toBe(true);
+      expect(evaluate(flaggedDays, '2026-12-21').flagged).toBe(true);
+    });
+
+    it('does not flag when the newest day is 2 or more days old', () => {
+      expect(evaluate(flaggedDays, '2026-12-22')).toMatchObject({ flagged: false, stale: true, offStreak: 3 });
+      expect(evaluate(flaggedDays, '2027-01-20').flagged).toBe(false);
+    });
+
+    it('does not count an empty day as recent data', () => {
+      const empty = { date: '2026-12-22', sleepMin: null, restingHr: null, hrv: null };
+      expect(evaluate([...flaggedDays, empty], '2026-12-22')).toMatchObject({ flagged: false, stale: true });
+    });
+
+    it('is not stale when there is no data at all', () => {
+      expect(evaluate([], TODAY)).toMatchObject({ flagged: false, stale: false });
+    });
   });
 
   it('counts days with at least one value', () => {

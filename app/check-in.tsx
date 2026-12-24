@@ -1,14 +1,17 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Button, Card, Notice, Screen, SectionLabel } from '../src/components/ui';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { CrisisLines } from '../src/components/CrisisLines';
+import { closeScreen } from '../src/components/ToolScreen';
+import { Body, Button, Choice, CloseBar, Notice, Screen, Title } from '../src/components/ui';
+import { CHECK_IN_OPTIONS, type OptionId } from '../src/config/checkInOptions';
+import { routeById } from '../src/config/routes';
 import { evaluate } from '../src/lib/baseline';
-import { defaultResources, loadDays, loadResources, saveCheckIn } from '../src/lib/data';
+import { routeCheckIn, type CheckInOutcome } from '../src/lib/checkInRouter';
+import { loadDays, saveCheckIn } from '../src/lib/data';
 import { addDays, dateRange, todayKey } from '../src/lib/dates';
-import { getCheckInSummary } from '../src/lib/gemini';
-import { useUid } from '../src/lib/session';
-import type { Resource } from '../src/lib/types';
-import { colors, radius, spacing } from '../src/theme';
+import { useSession } from '../src/lib/session';
+import { card, colors, ripple, shape, spacing, type } from '../src/theme';
 
 const MOODS = [
   { value: 1, label: 'Very low' },
@@ -18,89 +21,103 @@ const MOODS = [
   { value: 5, label: 'Very good' },
 ];
 
+const CRISIS_SUMMARY = 'You were shown people you can talk to any time.'; // what History shows for it
+const appBar = <CloseBar onClose={closeScreen} />;
+
+/** The last 7 days up to the newest one, and the usual values Today shows. */
+async function loadNumbers(uid: string) {
+  const today = todayKey();
+  const days = await loadDays(uid, addDays(today, -40));
+  const byDate = new Map(days.map((d) => [d.date, d]));
+  const newest = days.at(-1)?.date ?? today;
+  return {
+    baseline: evaluate(days, today).baseline,
+    last7: dateRange(addDays(newest, -6), newest).map(
+      (date) => byDate.get(date) ?? { date, sleepMin: null, restingHr: null, hrv: null },
+    ),
+  };
+}
+
 export default function CheckIn() {
-  const uid = useUid();
+  const { user, profile } = useSession();
+  const isSample = profile?.source === 'demo';
   const [mood, setMood] = useState<number | null>(null);
+  const [options, setOptions] = useState<OptionId[]>([]);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ summary: string; resources: Resource[]; saved: boolean } | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [outcome, setOutcome] = useState<CheckInOutcome | null>(null);
+
+  const toggle = (id: OptionId) => setOptions((all) => (all.includes(id) ? all.filter((x) => x !== id) : [...all, id]));
 
   async function onSubmit() {
-    if (!uid || mood == null) return;
+    if (!user || mood == null) return;
+    const { uid } = user;
     setBusy(true);
-    setError(null);
+    const result = await routeCheckIn(
+      { mood, options, note },
+      { isAdult: profile?.isAdult, source: profile?.source },
+      () => loadNumbers(uid),
+    );
+    setOutcome(result); // shown before saving, so a bad connection never delays the crisis lines
     try {
-      const today = todayKey();
-      // 28-day window + this week, so the medians match what Today shows.
-      const [days, resources] = await Promise.all([loadDays(uid, addDays(today, -40)), loadResources()]);
-      const { baseline } = evaluate(days);
-      const byDate = new Map(days.map((d) => [d.date, d]));
-      const newest = days.length ? days[days.length - 1].date : today;
-      const last7 = dateRange(addDays(newest, -6), newest).map(
-        (date) => byDate.get(date) ?? { date, sleepMin: null, restingHr: null, hrv: null },
-      );
-
-      // Only numbers, medians, the mood score and resource titles go to Gemini (never the note).
-      const fallbackIds = defaultResources(resources).map((r) => r.id);
-      const summary = await getCheckInSummary(
-        { last7, baseline, mood, resources: resources.map(({ id, title }) => ({ id, title })) },
-        fallbackIds,
-      );
-      const all = [...resources, ...defaultResources(resources)];
-      const picked = summary.resourceIds
-        .map((id) => all.find((r) => r.id === id))
-        .filter((r): r is Resource => !!r);
-
-      let saved = true;
-      try {
-        await saveCheckIn(uid, { date: today, mood, note: note.trim(), summary: summary.summary, resourceIds: picked.map((r) => r.id) });
-      } catch (e) {
-        if (__DEV__) console.warn('Saving check-in failed', e);
-        saved = false;
-      }
-      setResult({ summary: summary.summary, resources: picked, saved });
+      const suggestion = result.kind === 'suggestion' ? result : null;
+      await saveCheckIn(uid, {
+        date: todayKey(),
+        mood,
+        options,
+        note: note.trim(),
+        summary: suggestion?.summary ?? CRISIS_SUMMARY,
+        primaryRouteId: suggestion?.primaryRouteId ?? null,
+        backupRouteId: suggestion?.backupRouteId ?? null,
+        sample: isSample,
+      });
     } catch (e) {
-      if (__DEV__) console.warn('Check-in failed', e);
-      setError("Something went wrong. Check your connection and try again.");
-    } finally {
-      setBusy(false);
+      if (__DEV__) console.warn('Saving check-in failed', e);
+      setSaveFailed(true);
     }
   }
 
-  if (result) {
+  const notSaved = saveFailed && <Notice>We couldn't save this check-in. Check your connection.</Notice>;
+
+  if (outcome?.kind === 'crisis') {
     return (
-      <Screen edges={['bottom']} bottom={<Button title="Done" onPress={() => router.back()} />}>
-        <Card style={styles.summaryCard}>
-          <Text style={styles.eyebrow}>Thanks for checking in</Text>
-          <Text style={styles.summary}>{result.summary}</Text>
-        </Card>
-        {!result.saved && <Notice>We couldn't save this check-in. Check your connection.</Notice>}
-        <SectionLabel>Might help</SectionLabel>
-        {result.resources.map((r) => (
-          <Pressable
-            key={r.id}
-            accessibilityRole="link"
-            accessibilityHint="Opens in your browser"
-            onPress={() => Linking.openURL(r.url).catch(() => {})}
-            style={({ pressed }) => pressed && { opacity: 0.7 }}
-          >
-            <Card style={styles.resource}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.resourceTitle}>{r.title}</Text>
-                <Text style={styles.resourceUrl}>{r.url.replace(/^https?:\/\//, '')}</Text>
-              </View>
-              <Text style={styles.resourceArrow}>↗</Text>
-            </Card>
-          </Pressable>
-        ))}
+      <Screen top={appBar} bottom={<Button title="Close" variant="secondary" onPress={closeScreen} />}>
+        <Title>Talk to someone now</Title>
+        <Body>You don't have to handle this alone. These lines are free and open 24/7.</Body>
+        <CrisisLines />
+        <Body muted>If you or someone else is in immediate danger, call 9-1-1.</Body>
+        {notSaved}
+      </Screen>
+    );
+  }
+
+  if (outcome) {
+    const primary = routeById(outcome.primaryRouteId);
+    const backup = routeById(outcome.backupRouteId);
+    return (
+      <Screen top={appBar} bottom={<Button title="Done" variant="link" onPress={closeScreen} />}>
+        <Text style={[styles.summary, styles.summaryBlock]}>{outcome.summary}</Text>
+        {notSaved}
+        <View style={styles.suggestion}>
+          <Text style={styles.suggestionTitle} accessibilityRole="header">
+            {primary.title}
+          </Text>
+          <Text style={styles.reason}>{outcome.reason}</Text>
+          <Button title={`Open ${primary.title}`} onPress={() => router.replace(primary.screen)} style={{ marginBottom: 0 }} />
+        </View>
+        <Button title={`Or try ${backup.title}`} variant="link" onPress={() => router.replace(backup.screen)} />
       </Screen>
     );
   }
 
   return (
-    <Screen edges={['bottom']}>
+    <Screen top={appBar}>
+      {isSample && <Notice tone="info">Demo: use made-up answers</Notice>}
       <Text style={styles.heading}>How are you feeling today?</Text>
+      <Text style={[styles.chosen, mood == null && { color: colors.onSurfaceVariant }]} accessibilityLiveRegion="polite">
+        {MOODS.find((m) => m.value === mood)?.label ?? 'Pick a number'}
+      </Text>
       <View style={styles.moods} accessibilityRole="radiogroup">
         {MOODS.map((m) => (
           <Pressable
@@ -109,11 +126,21 @@ export default function CheckIn() {
             accessibilityState={{ selected: mood === m.value }}
             accessibilityLabel={`${m.value}, ${m.label}`}
             onPress={() => setMood(m.value)}
+            android_ripple={ripple}
             style={[styles.mood, mood === m.value && styles.moodSelected]}
           >
             <Text style={[styles.moodNumber, mood === m.value && styles.moodTextSelected]}>{m.value}</Text>
-            <Text style={[styles.moodLabel, mood === m.value && styles.moodTextSelected]}>{m.label}</Text>
           </Pressable>
+        ))}
+      </View>
+      <View style={styles.ends}>
+        <Text style={styles.end}>{MOODS[0].label}</Text>
+        <Text style={styles.end}>{MOODS[MOODS.length - 1].label}</Text>
+      </View>
+      <Text style={styles.label}>What's going on? (optional)</Text>
+      <View style={styles.choices}>
+        {CHECK_IN_OPTIONS.map((o) => (
+          <Choice key={o.id} label={o.label} selected={options.includes(o.id)} onPress={() => toggle(o.id)} />
         ))}
       </View>
       <Text style={styles.label}>Anything you want to note? (optional)</Text>
@@ -122,51 +149,52 @@ export default function CheckIn() {
         onChangeText={setNote}
         multiline
         maxLength={500}
-        placeholder="Only you can see this. It's never sent to the AI."
-        placeholderTextColor={colors.muted}
+        placeholder="Only you can see this. It's never sent to AI."
+        placeholderTextColor={colors.onSurfaceVariant}
+        cursorColor={colors.primary}
         style={styles.note}
         accessibilityLabel="Optional note"
       />
-      {error && <Notice>{error}</Notice>}
-      <Button title={busy ? 'Writing your summary…' : 'Check in'} onPress={onSubmit} loading={busy} disabled={mood == null} />
+      <Button title="Check in" onPress={onSubmit} loading={busy} disabled={mood == null} />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  heading: { fontSize: 18, fontWeight: '700', color: colors.text, marginBottom: spacing.sm },
-  moods: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.lg },
+  heading: { ...type.heading, color: colors.onSurface },
+  chosen: { ...type.numberLarge, fontSize: 48, lineHeight: 56, color: colors.primary, marginBottom: spacing.lg },
+  // The selected option widens into a pill.
+  moods: { flexDirection: 'row', gap: spacing.sm },
   mood: {
     flex: 1,
+    height: 88,
     alignItems: 'center',
-    paddingVertical: spacing.md,
-    borderRadius: radius,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
+    justifyContent: 'center',
+    backgroundColor: colors.surfaceContainerHigh,
+    borderRadius: shape.lg,
+    overflow: 'hidden',
   },
-  moodSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
-  moodNumber: { fontSize: 22, fontWeight: '700', color: colors.text },
-  moodLabel: { fontSize: 11, color: colors.muted, marginTop: 2, textAlign: 'center' },
-  moodTextSelected: { color: colors.primaryText },
-  label: { fontSize: 14, fontWeight: '600', color: colors.text, marginBottom: spacing.xs },
+  moodSelected: { flex: 1.5, backgroundColor: colors.primary, borderRadius: 44 },
+  moodNumber: { ...type.number, fontSize: 32, color: colors.onSurface },
+  moodTextSelected: { color: colors.onPrimary },
+  ends: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.sm, marginBottom: spacing.xl },
+  end: { ...type.bodySmall, color: colors.onSurfaceVariant },
+  label: { ...type.strong, color: colors.onSurface, marginBottom: spacing.sm },
   note: {
-    minHeight: 100,
+    ...type.body,
+    minHeight: 112,
     borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius,
+    borderColor: colors.outline,
+    borderRadius: shape.md,
     padding: spacing.md,
-    fontSize: 16,
-    color: colors.text,
-    backgroundColor: colors.card,
+    color: colors.onSurface,
     textAlignVertical: 'top',
-    marginBottom: spacing.md,
+    marginBottom: spacing.lg,
   },
-  summaryCard: { borderLeftWidth: 4, borderLeftColor: colors.primary },
-  eyebrow: { fontSize: 13, fontWeight: '700', color: colors.primary, marginBottom: spacing.xs },
-  summary: { fontSize: 18, lineHeight: 26, color: colors.text },
-  resource: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  resourceTitle: { fontSize: 16, fontWeight: '600', color: colors.text },
-  resourceUrl: { fontSize: 13, color: colors.muted, marginTop: 2 },
-  resourceArrow: { fontSize: 20, color: colors.primary },
+  summaryBlock: { marginBottom: spacing.xl },
+  summary: { ...type.lead, color: colors.onSurface },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.xl },
+  suggestion: { ...card, padding: 20, marginBottom: spacing.md },
+  suggestionTitle: { ...type.heading, color: colors.onSurface, marginBottom: spacing.xs },
+  reason: { ...type.body, color: colors.onSurfaceVariant, marginBottom: spacing.md },
 });

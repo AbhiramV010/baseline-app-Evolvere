@@ -30,16 +30,12 @@ export function formatAxis(key: MetricKey, value: number): string {
   return String(Math.round(value));
 }
 
-/** Neutral wording: describes a change, never a condition. */
-export function comparisonText(c: Comparison): string {
-  switch (c) {
-    case 'lower':
-      return 'Lower than your usual';
-    case 'higher':
-      return 'Higher than your usual';
-    case 'usual':
-      return 'Within your usual range';
-    case 'unknown':
-      return 'Not enough data yet';
-  }
+/** Neutral wording: describes the size of a change, never a condition. */
+export function usualText(key: MetricKey, value: number | null, usual: number | null, c: Comparison): string {
+  if (value == null) return 'No reading';
+  if (usual == null || c === 'unknown') return 'Not enough data yet';
+  if (c === 'usual') return `Usual is ${formatMetric(key, usual)}`;
+  const diff = Math.abs(Math.round(value) - Math.round(usual));
+  const amount = key === 'sleepMin' && diff < 60 ? `${diff} min` : formatMetric(key, diff);
+  return `${amount} ${c === 'lower' ? 'under' : 'over'} your usual`;
 }

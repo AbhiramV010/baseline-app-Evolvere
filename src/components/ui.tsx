@@ -1,6 +1,6 @@
-// Small shared building blocks so every screen looks and behaves the same.
+// Material 3 building blocks shared by every screen.
 
-import { useState, type ReactNode } from 'react';
+import { Children, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -11,33 +11,39 @@ import {
   Text,
   TextInput,
   View,
+  type StyleProp,
   type TextInputProps,
   type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, radius, spacing } from '../theme';
+import { colors, shape, ripple, spacing, type } from '../theme';
 import { CrisisFooter } from './CrisisFooter';
+import { Icon, type IconName } from './Icon';
 
 /**
  * Page wrapper: scrollable content with the crisis footer pinned to the bottom.
- * `edges` lets screens under a header (tabs, modals) skip the top safe-area inset.
+ * `edges` lets tab screens skip the bottom inset, which the navigation bar handles.
  */
 export function Screen({
   children,
   edges = ['top', 'bottom'],
   refreshing,
   onRefresh,
+  top,
   bottom,
 }: {
   children: ReactNode;
   edges?: ('top' | 'bottom')[];
   refreshing?: boolean;
   onRefresh?: () => void;
+  /** Optional app bar pinned above the content. */
+  top?: ReactNode;
   /** Optional action pinned above the crisis footer (e.g. a long page's main button). */
   bottom?: ReactNode;
 }) {
   return (
     <SafeAreaView style={styles.safe} edges={edges}>
+      {top}
       {/* Android draws edge-to-edge, so the window doesn't shrink for the keyboard: pad instead. */}
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
         <ScrollView
@@ -60,74 +66,126 @@ export function LoadingScreen({ label }: { label?: string }) {
     <SafeAreaView style={styles.safe}>
       <View style={styles.center}>
         <ActivityIndicator size="large" color={colors.primary} />
-        {label ? <Text style={[styles.muted, { marginTop: spacing.md }]}>{label}</Text> : null}
+        {label ? <Text style={styles.loadingLabel}>{label}</Text> : null}
       </View>
       <CrisisFooter />
     </SafeAreaView>
   );
 }
 
+/** Top app bar with only a close button; the page's own headline says what it is. */
+export function CloseBar({ onClose }: { onClose: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Close"
+      onPress={onClose}
+      android_ripple={ripple}
+      style={styles.close}
+    >
+      <Icon name="close" color={colors.onSurface} />
+    </Pressable>
+  );
+}
+
 export function Title({ children }: { children: ReactNode }) {
-  return <Text style={styles.title}>{children}</Text>;
+  return (
+    <Text style={styles.title} accessibilityRole="header">
+      {children}
+    </Text>
+  );
 }
 
-export function Body({ children, muted, style }: { children: ReactNode; muted?: boolean; style?: object }) {
-  return <Text style={[styles.body, muted && styles.muted, style]}>{children}</Text>;
+export function Body({ children, muted }: { children: ReactNode; muted?: boolean }) {
+  return <Text style={[styles.body, muted && styles.muted]}>{children}</Text>;
 }
 
-export function Card({ children, style }: { children: ReactNode; style?: ViewStyle }) {
-  return <View style={[styles.card, style]}>{children}</View>;
-}
+const BUTTONS = {
+  primary: { bg: colors.primary, fg: colors.onPrimary },
+  secondary: { bg: colors.secondaryContainer, fg: colors.onSecondaryContainer },
+  danger: { bg: colors.errorContainer, fg: colors.onErrorContainer },
+  link: { bg: 'transparent', fg: colors.primary },
+};
 
+/** Filled (primary), tonal (secondary, danger) and text (link) buttons. `compact` hugs its label. */
 export function Button({
   title,
   onPress,
   variant = 'primary',
   loading,
   disabled,
+  compact,
   style,
 }: {
   title: string;
   onPress: () => void;
-  variant?: 'primary' | 'secondary' | 'danger' | 'link';
+  variant?: keyof typeof BUTTONS;
   loading?: boolean;
   disabled?: boolean;
-  style?: ViewStyle;
+  compact?: boolean;
+  style?: StyleProp<ViewStyle>;
 }) {
   const isDisabled = disabled || loading;
+  const { bg, fg } = BUTTONS[variant];
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={title}
       accessibilityState={{ disabled: !!isDisabled, busy: !!loading }}
       onPress={onPress}
       disabled={isDisabled}
-      style={({ pressed }) => [
+      android_ripple={ripple}
+      style={[
         styles.button,
-        styles[variant],
-        pressed && { opacity: 0.8 },
-        isDisabled && { opacity: 0.5 },
+        compact && styles.buttonCompact,
+        { backgroundColor: bg },
+        disabled && !loading && styles.disabled,
         style,
       ]}
     >
-      {loading ? (
-        <ActivityIndicator color={variant === 'primary' || variant === 'danger' ? colors.primaryText : colors.primary} />
-      ) : (
-        <Text style={[styles.buttonText, styles[`${variant}Text`]]}>{title}</Text>
-      )}
+      {loading ? <ActivityIndicator color={fg} /> : <Text style={[styles.buttonText, { color: fg }]}>{title}</Text>}
     </Pressable>
   );
 }
 
-export function Field({ label, error, ...props }: TextInputProps & { label: string; error?: string | null }) {
+/** Selectable chip. Use role "radio" when only one can be picked. */
+export function Choice({
+  label,
+  selected,
+  onPress,
+  role = 'checkbox',
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  role?: 'checkbox' | 'radio';
+}) {
+  return (
+    <Pressable
+      accessibilityRole={role}
+      accessibilityState={{ checked: selected }}
+      onPress={onPress}
+      android_ripple={ripple}
+      style={[styles.choice, selected && styles.choiceSelected]}
+    >
+      {selected && <Icon name="check" size={18} color={colors.onSecondaryContainer} />}
+      <Text style={[styles.choiceText, selected && { color: colors.onSecondaryContainer }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** Outlined text field. */
+export function Field({ label, style, ...props }: TextInputProps & { label: string }) {
   const [focused, setFocused] = useState(false);
   return (
-    <View style={{ marginBottom: spacing.md }}>
-      <Text style={styles.label}>{label}</Text>
+    <View style={[styles.field, focused && styles.fieldFocused]}>
+      <Text style={[styles.fieldLabel, focused && { color: colors.primary }]}>{label}</Text>
       <TextInput
-        placeholderTextColor={colors.muted}
-        style={[styles.input, focused && styles.inputFocused, error ? { borderColor: colors.danger } : null]}
+        placeholderTextColor={colors.onSurfaceVariant}
+        cursorColor={colors.primary}
         accessibilityLabel={label}
         {...props}
+        style={[styles.input, style]}
         onFocus={(e) => {
           setFocused(true);
           props.onFocus?.(e);
@@ -137,104 +195,169 @@ export function Field({ label, error, ...props }: TextInputProps & { label: stri
           props.onBlur?.(e);
         }}
       />
-      {error ? <Text style={styles.fieldError}>{error}</Text> : null}
     </View>
   );
 }
 
-export function Notice({ children, tone = 'error' }: { children: ReactNode; tone?: 'error' | 'info' | 'success' }) {
-  const bg = tone === 'error' ? colors.dangerBg : tone === 'success' ? '#E8F5E9' : colors.accentBg;
-  const fg = tone === 'error' ? colors.danger : tone === 'success' ? colors.success : colors.text;
+const NOTICES = {
+  error: { icon: 'error', bg: colors.errorContainer, fg: colors.onErrorContainer },
+  info: { icon: 'info', bg: colors.surfaceContainerHigh, fg: colors.onSurface },
+  success: { icon: 'check', bg: colors.surfaceContainerHigh, fg: colors.onSurface },
+} as const;
+
+export function Notice({ children, tone = 'error' }: { children: ReactNode; tone?: keyof typeof NOTICES }) {
+  const { icon, bg, fg } = NOTICES[tone];
   return (
     <View style={[styles.notice, { backgroundColor: bg }]} accessibilityLiveRegion="polite">
-      <Text style={{ color: fg, fontSize: 15, lineHeight: 21 }}>{children}</Text>
+      <Icon name={icon} size={20} color={fg} />
+      <Text style={[styles.noticeText, { color: fg }]}>{children}</Text>
     </View>
   );
 }
 
-/** Small rounded label, e.g. "Demo data" or "Lower than your usual". */
-export function Pill({ label, tone = 'neutral' }: { label: string; tone?: 'neutral' | 'good' | 'changed' | 'info' }) {
-  const palette = {
-    neutral: { bg: '#EEF0F5', fg: colors.muted },
-    good: { bg: '#E7F5EC', fg: colors.success },
-    changed: { bg: colors.accentBg, fg: '#92400E' },
-    info: { bg: '#E8ECFF', fg: colors.primary },
-  }[tone];
+/** Segmented list: rows share one rounded outline, separated by thin gaps. */
+export function List({ children }: { children: ReactNode }) {
   return (
-    <View style={[styles.pill, { backgroundColor: palette.bg }]}>
-      <Text style={[styles.pillText, { color: palette.fg }]}>{label}</Text>
+    <View style={styles.list}>
+      {Children.toArray(children)}
     </View>
   );
 }
 
-/** Uppercase label above a group of settings or content. */
-export function SectionLabel({ children }: { children: ReactNode }) {
-  return <Text style={styles.sectionLabel}>{children}</Text>;
+export function ListRow({
+  title,
+  supporting,
+  icon,
+  onPress,
+  loading,
+  disabled,
+}: {
+  title: string;
+  supporting?: string | null;
+  /** Trailing icon: says what tapping the row does. */
+  icon?: IconName;
+  onPress?: () => void;
+  loading?: boolean;
+  disabled?: boolean;
+}) {
+  const content = (
+    <>
+      <View style={styles.flex}>
+        <Text style={styles.rowTitle}>{title}</Text>
+        {supporting ? <Text style={styles.rowSupporting}>{supporting}</Text> : null}
+      </View>
+      {loading ? (
+        <ActivityIndicator color={colors.primary} />
+      ) : icon ? (
+        <Icon name={icon} color={colors.onSurfaceVariant} />
+      ) : null}
+    </>
+  );
+  if (!onPress) return <View style={styles.row}>{content}</View>;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}
+      onPress={onPress}
+      disabled={disabled || loading}
+      android_ripple={ripple}
+      style={[styles.row, disabled && !loading && styles.disabled]}
+    >
+      {content}
+    </Pressable>
+  );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  safe: { flex: 1, backgroundColor: colors.bg },
-  bottomBar: {
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm + 4,
-    backgroundColor: colors.bg,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
+  safe: { flex: 1, backgroundColor: colors.surface },
+  // Capped and centred, so wide screens don't stretch the phone layout.
+  content: {
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
+    paddingHorizontal: 20, paddingTop: spacing.md, paddingBottom: spacing.lg,
+    flexGrow: 1,
   },
-  pill: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
-  pillText: { fontSize: 13, fontWeight: '600' },
-  sectionLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-    color: colors.muted,
-    textTransform: 'uppercase',
-    marginTop: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  inputFocused: { borderColor: colors.primary, borderWidth: 2 },
-  content: { padding: spacing.md, paddingBottom: spacing.xl, flexGrow: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: 26, fontWeight: '700', color: colors.text, marginBottom: spacing.sm },
-  body: { fontSize: 16, lineHeight: 23, color: colors.text, marginBottom: spacing.sm },
-  muted: { color: colors.muted },
-  card: {
-    backgroundColor: colors.card,
-    borderRadius: radius,
-    padding: spacing.md,
-    marginBottom: spacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  button: {
-    minHeight: 48,
-    borderRadius: radius,
-    paddingHorizontal: spacing.md,
+  loadingLabel: { ...type.body, color: colors.onSurfaceVariant, marginTop: spacing.md },
+  bottomBar: { width: '100%', maxWidth: 480, alignSelf: 'center', paddingHorizontal: 20, paddingTop: spacing.sm },
+  close: {
+    width: 48,
+    height: 48,
+    margin: spacing.sm,
+    borderRadius: shape.full,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing.sm + 4,
   },
-  primary: { backgroundColor: colors.primary },
-  secondary: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.primary },
-  danger: { backgroundColor: colors.danger },
-  link: { backgroundColor: 'transparent', minHeight: 40 },
-  buttonText: { fontSize: 16, fontWeight: '600' },
-  primaryText: { color: colors.primaryText },
-  secondaryText: { color: colors.primary },
-  dangerText: { color: colors.primaryText },
-  linkText: { color: colors.primary },
-  label: { fontSize: 14, fontWeight: '600', color: colors.text, marginBottom: spacing.xs },
-  input: {
+  title: { ...type.display, color: colors.onSurface, marginTop: spacing.md, marginBottom: spacing.md },
+  body: { ...type.body, color: colors.onSurface, marginBottom: spacing.md },
+  muted: { color: colors.onSurfaceVariant },
+  button: {
+    minHeight: 56,
+    borderRadius: shape.full,
+    overflow: 'hidden',
+    paddingHorizontal: spacing.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.sm,
+  },
+  buttonCompact: { minHeight: 48, alignSelf: 'flex-start' },
+  buttonText: { ...type.strong, textAlign: 'center' },
+  disabled: { opacity: 0.38 },
+  choice: {
     minHeight: 48,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
     paddingHorizontal: spacing.md,
-    fontSize: 16,
-    color: colors.text,
-    backgroundColor: colors.card,
+    borderRadius: shape.md,
+    borderWidth: 1,
+    borderColor: colors.outline,
+    overflow: 'hidden',
   },
-  fieldError: { color: colors.danger, fontSize: 13, marginTop: spacing.xs },
-  notice: { borderRadius: radius, padding: spacing.md, marginBottom: spacing.md },
+  choiceSelected: { backgroundColor: colors.secondaryContainer, borderColor: colors.secondaryContainer, borderRadius: shape.full },
+  choiceText: { ...type.body, color: colors.onSurface },
+  field: {
+    minHeight: 64,
+    borderRadius: shape.md,
+    borderWidth: 1,
+    borderColor: colors.outline,
+    padding: 1, // keeps the size steady when the focused outline gets thicker
+    paddingTop: spacing.sm + 1,
+    marginBottom: spacing.md,
+  },
+  fieldFocused: { borderWidth: 2, borderColor: colors.primary, padding: 0, paddingTop: spacing.sm },
+  fieldLabel: { ...type.caption, color: colors.onSurfaceVariant, paddingHorizontal: spacing.md },
+  input: {
+    fontFamily: type.body.fontFamily,
+    fontSize: type.body.fontSize,
+    color: colors.onSurface,
+    minHeight: 36,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+  },
+  notice: {
+    borderRadius: shape.lg,
+    flexDirection: 'row',
+    gap: spacing.md - spacing.xs,
+    padding: spacing.md,
+    marginBottom: spacing.md,
+  },
+  noticeText: { ...type.bodySmall, flex: 1 },
+  list: { borderRadius: shape.lg, overflow: 'hidden', gap: 2, marginBottom: spacing.lg },
+  row: {
+    minHeight: 64,
+    backgroundColor: colors.surfaceContainer,
+    borderRadius: shape.xs,
+    overflow: 'hidden',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md - spacing.xs,
+  },
+  rowTitle: { ...type.strong, color: colors.onSurface },
+  rowSupporting: { ...type.bodySmall, color: colors.onSurfaceVariant },
 });

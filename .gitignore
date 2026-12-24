@@ -94,3 +94,6 @@ service-account*.json
 
 # AI agent files
 AGENTS.md
+
+# To be rewritten later
+/README.md

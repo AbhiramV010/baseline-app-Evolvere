@@ -1,17 +1,22 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
-import { Body, Button, Card, Notice, Screen, Title } from '../src/components/ui';
+import { StyleSheet, Text, View } from 'react-native';
+import { Body, Button, List, ListRow, Notice, Screen, Title } from '../src/components/ui';
+import { hasManualDays, startManualEntry } from '../src/lib/data';
+import { DEMO_SCENARIOS } from '../src/lib/demoData';
 import { GoogleHealthAuthError, GoogleHealthCancelledError } from '../src/lib/googleHealth';
-import { useUid } from '../src/lib/session';
+import { useSession } from '../src/lib/session';
 import { connectAndImportGoogleHealth, loadDemoData } from '../src/lib/sync';
-import { colors, spacing } from '../src/theme';
+import type { DemoScenario } from '../src/lib/types';
+import { card, colors, spacing, type } from '../src/theme';
 
 export default function Connect() {
-  const uid = useUid();
+  const { user, profile } = useSession();
+  const uid = user?.uid;
   // Other screens send ?reason=expired when the Google login has run out.
   const { reason } = useLocalSearchParams<{ reason?: string }>();
-  const [busy, setBusy] = useState<'fitbit' | 'demo' | null>(null);
+  const [busy, setBusy] = useState<'fitbit' | 'manual' | DemoScenario | null>(null);
+  const [confirmDemo, setConfirmDemo] = useState<DemoScenario | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function onConnectFitbit() {
@@ -22,7 +27,7 @@ export default function Connect() {
       const count = await connectAndImportGoogleHealth(uid);
       if (count === 0) {
         setError(
-          "Connected, but Google Health didn't return any sleep or heart data for the last 5 weeks. Make sure your Fitbit has synced, then try again.",
+          "Connected, but Google Health didn't return any sleep or heart data for the last 5 weeks. Nothing you had stored was changed. Make sure your Fitbit has synced, then try again.",
         );
         setBusy(null);
         return;
@@ -39,12 +44,32 @@ export default function Connect() {
     }
   }
 
-  async function onTryDemo() {
+  async function onEnterSleep() {
     if (!uid) return;
-    setBusy('demo');
+    setBusy('manual');
     setError(null);
     try {
-      await loadDemoData(uid);
+      await startManualEntry(uid);
+      router.replace('/today');
+    } catch (e) {
+      if (__DEV__) console.warn('Manual entry failed', e);
+      setError("Couldn't set that up. Check your connection and try again.");
+      setBusy(null);
+    }
+  }
+
+  async function onLoadDemo(scenario: DemoScenario, confirmed = false) {
+    if (!uid) return;
+    setBusy(scenario);
+    setError(null);
+    try {
+      // Typed-in sleep can't be fetched again, so ask before replacing it.
+      if (!confirmed && (await hasManualDays(uid))) {
+        setConfirmDemo(scenario);
+        setBusy(null);
+        return;
+      }
+      await loadDemoData(uid, scenario);
       router.replace('/today');
     } catch (e) {
       if (__DEV__) console.warn('Demo load failed', e);
@@ -64,36 +89,69 @@ export default function Connect() {
         </Notice>
       )}
       {error && <Notice>{error}</Notice>}
-      <Card>
-        <Text style={styles.cardTitle}>Fitbit</Text>
-        <Body muted>Through Google Health. Kilter only asks to read sleep and heart data.</Body>
+      <View style={styles.fitbit}>
+        <Text style={styles.fitbitTitle}>Use your Fitbit</Text>
+        <Text style={styles.fitbitText}>Through Google Health. Kilter only asks to read sleep and heart data.</Text>
+        <Button title="Connect Fitbit" onPress={onConnectFitbit} loading={busy === 'fitbit'} disabled={!!busy} compact />
+      </View>
+      <View style={styles.option}>
+        <Text style={styles.optionTitle}>I don't have a wearable</Text>
+        <Body muted>Enter how long you slept each morning. Kilter learns your usual from that alone.</Body>
         <Button
-          title="Connect Fitbit"
-          onPress={onConnectFitbit}
-          loading={busy === 'fitbit'}
-          disabled={!!busy}
-          style={styles.cardButton}
-        />
-      </Card>
-      <Card>
-        <Text style={styles.cardTitle}>Demo data</Text>
-        <Body muted>No Fitbit? Explore with 30 days of made-up numbers. No Google login needed.</Body>
-        <Button
-          title="Try demo data"
+          title="Enter sleep myself"
           variant="secondary"
-          onPress={onTryDemo}
-          loading={busy === 'demo'}
+          onPress={onEnterSleep}
+          loading={busy === 'manual'}
           disabled={!!busy}
-          style={styles.cardButton}
+          compact
         />
-      </Card>
-      <Text style={styles.footnote}>Either choice replaces any data you connected before.</Text>
+      </View>
+      <Text style={styles.optionTitle}>Just looking?</Text>
+      <Body muted>Explore with a made-up month. No Google login needed.</Body>
+      <List>
+        {(Object.keys(DEMO_SCENARIOS) as DemoScenario[]).map((scenario) => (
+          <ListRow
+            key={scenario}
+            title={DEMO_SCENARIOS[scenario].title}
+            supporting={DEMO_SCENARIOS[scenario].about}
+            onPress={() => onLoadDemo(scenario)}
+            loading={busy === scenario}
+            disabled={!!busy}
+          />
+        ))}
+      </List>
+      {confirmDemo && (
+        <>
+          <Notice>Demo data deletes the sleep you entered yourself. This cannot be undone.</Notice>
+          <Button
+            title={`Delete my entries and load ${DEMO_SCENARIOS[confirmDemo].title}`}
+            variant="danger"
+            onPress={() => onLoadDemo(confirmDemo, true)}
+            loading={busy === confirmDemo}
+            disabled={!!busy}
+          />
+          <Button title="Keep my entries" variant="link" onPress={() => setConfirmDemo(null)} disabled={!!busy} />
+        </>
+      )}
+      {/* Set when this screen was opened from inside the app, or Fitbit connected with nothing to import. */}
+      {profile?.source && (
+        <Button title="Go to Today" variant="link" onPress={() => router.replace('/today')} disabled={!!busy} />
+      )}
+      <Text style={styles.footnote}>Fitbit and demo data replace the daily numbers stored before. Sleep you entered yourself is kept when you connect a Fitbit.</Text>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  cardTitle: { fontSize: 18, fontWeight: '700', color: colors.text, marginBottom: spacing.xs },
-  cardButton: { marginTop: spacing.sm, marginBottom: 0 },
-  footnote: { fontSize: 13, color: colors.muted, textAlign: 'center' },
+  fitbit: {
+    ...card,
+    backgroundColor: colors.primaryContainer,
+    padding: spacing.lg,
+    marginTop: spacing.sm,
+  },
+  fitbitTitle: { ...type.heading, color: colors.onPrimaryContainer, marginBottom: spacing.xs },
+  fitbitText: { ...type.body, color: colors.onPrimaryContainer, marginBottom: spacing.lg },
+  option: { paddingVertical: spacing.lg },
+  optionTitle: { ...type.heading, color: colors.onSurface, marginBottom: spacing.xs },
+  footnote: { ...type.caption, color: colors.onSurfaceVariant },
 });

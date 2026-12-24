@@ -1,18 +1,22 @@
-// Generates 30 days of realistic-looking values so reviewers can try the app
-// without a Fitbit or any Google login. The last 3 days are clearly off
-// (short sleep, higher resting heart rate, lower HRV) so the check-in banner appears.
+// Generates 30 days of realistic-looking values so people can try the app without a
+// wearable or any Google login. Three scenarios show the different states of the app.
 
 import { addDays, todayKey } from './dates';
-import type { DayMetrics } from './types';
+import type { DayMetrics, DemoScenario } from './types';
 
 export const DEMO_DAYS = 30;
-const OFF_DAYS = 3;
+
+/** `offDays` in a row are off, followed by `usualDaysAfter` usual days up to today. */
+export const DEMO_SCENARIOS: Record<DemoScenario, { title: string; about: string; offDays: number; usualDaysAfter: number }> = {
+  steady: { title: 'Steady month', about: '30 usual days.', offDays: 0, usualDaysAfter: 0 },
+  exams: { title: 'Exam crunch', about: 'The last 4 days are off, so a check-in is suggested.', offDays: 4, usualDaysAfter: 0 },
+  recovery: { title: 'Bouncing back', about: '5 days off, then 5 usual days.', offDays: 5, usualDaysAfter: 5 },
+};
 
 const TYPICAL = { sleepMin: 440, restingHr: 62, hrv: 45 }; // 7 h 20 min, 62 bpm, 45 ms
 const NOISE = { sleepMin: 22, restingHr: 1.5, hrv: 3 }; // normal day-to-day variation
-// How far the last 3 days drift. Big enough that, even with the noise, each
-// metric on its own crosses its threshold.
-const OFF = { sleepMin: -120, restingHr: 10, hrv: -15 };
+const OFF = { sleepMin: -90, restingHr: 7, hrv: -9 }; // HRV about 20% lower
+const OFF_NOISE = 0.3; // quieter on off days, so each metric on its own stays past its threshold
 
 /** Small seeded random number generator (mulberry32) so the demo is the same every time. */
 function seededRandom(seed: number) {
@@ -36,16 +40,19 @@ function noise(random: () => number, spread: number): number {
   return Math.max(-2, Math.min(2, z)) * spread;
 }
 
-export function generateDemoDays(endDate: string = todayKey(), seed = 42): DayMetrics[] {
+export function generateDemoDays(scenario: DemoScenario, endDate: string = todayKey(), seed = 42): DayMetrics[] {
+  const { offDays, usualDaysAfter } = DEMO_SCENARIOS[scenario];
   const random = seededRandom(seed);
   const days: DayMetrics[] = [];
-  for (let i = DEMO_DAYS - 1; i >= 0; i--) {
-    const isOff = i < OFF_DAYS;
+  for (let daysAgo = DEMO_DAYS - 1; daysAgo >= 0; daysAgo--) {
+    const isOff = daysAgo >= usualDaysAfter && daysAgo < usualDaysAfter + offDays;
+    const value = (key: keyof typeof TYPICAL) =>
+      TYPICAL[key] + noise(random, NOISE[key]) * (isOff ? OFF_NOISE : 1) + (isOff ? OFF[key] : 0);
     days.push({
-      date: addDays(endDate, -i),
-      sleepMin: Math.round(TYPICAL.sleepMin + noise(random, NOISE.sleepMin) + (isOff ? OFF.sleepMin : 0)),
-      restingHr: Math.round(TYPICAL.restingHr + noise(random, NOISE.restingHr) + (isOff ? OFF.restingHr : 0)),
-      hrv: Math.round((TYPICAL.hrv + noise(random, NOISE.hrv) + (isOff ? OFF.hrv : 0)) * 10) / 10,
+      date: addDays(endDate, -daysAgo),
+      sleepMin: Math.round(value('sleepMin')),
+      restingHr: Math.round(value('restingHr')),
+      hrv: Math.round(value('hrv') * 10) / 10,
     });
   }
   return days;

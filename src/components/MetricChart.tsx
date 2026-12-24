@@ -1,65 +1,89 @@
-// A small line chart drawn with react-native-svg (no chart library needed).
-// Shows one metric over the days given, with the usual range shaded and an
-// orange dot on each day the user checked in.
+// Charts drawn with react-native-svg (no chart library needed). Days off the usual are bright,
+// other days muted, and labels sit on the usual range instead of a separate axis.
 
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { shortLabel } from '../lib/dates';
-import { colors, spacing } from '../theme';
+import { colors, dataColors, fonts, shape, spacing, type } from '../theme';
 
 export interface ChartPoint {
   date: string;
   value: number | null;
+  off: boolean;
 }
 
-const HEIGHT = 170;
-const PAD = { top: 12, right: 12, bottom: 24, left: 52 };
+/** Bars measured from zero, with a dashed line at the usual value. Used for sleep. */
+export function BarChart({ points, usual, height }: { points: ChartPoint[]; usual: number | null; height: number }) {
+  const [width, setWidth] = useState(0);
+  const max = Math.max(...points.map((p) => p.value ?? 0), usual ?? 0, 1);
+  const slot = width / points.length;
+  const barWidth = slot * 0.7;
+  return (
+    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ height }}>
+      {width > 0 && (
+        <Svg width={width} height={height}>
+          {points.map((p, i) => {
+            if (p.value == null) return null;
+            const h = Math.max((p.value / max) * height, barWidth);
+            return (
+              <Rect
+                key={p.date}
+                x={i * slot + (slot - barWidth) / 2}
+                y={height - h}
+                width={barWidth}
+                height={h}
+                rx={barWidth / 2}
+                fill={p.off ? dataColors.off : dataColors.usual}
+              />
+            );
+          })}
+          {usual != null && (
+            <Line
+              x1={0}
+              x2={width}
+              y1={height - (usual / max) * height}
+              y2={height - (usual / max) * height}
+              stroke={colors.onSurface}
+              strokeWidth={1.5}
+              strokeDasharray="2 6"
+              strokeLinecap="round"
+            />
+          )}
+        </Svg>
+      )}
+    </View>
+  );
+}
 
-export function MetricChart({
+const HEIGHT = 240;
+const LABEL_WIDTH = 56;
+
+/** Line over the usual range, labelled at the edges of the range. */
+export function LineChart({
   points,
   band,
-  checkInDates,
   formatValue,
 }: {
   points: ChartPoint[];
   band: { low: number; high: number } | null;
-  checkInDates: Set<string>;
   formatValue: (v: number) => string;
 }) {
   const [width, setWidth] = useState(0);
   const values = points.map((p) => p.value).filter((v): v is number => v != null);
+  const min = Math.min(...values, ...(band ? [band.low] : []));
+  const max = Math.max(...values, ...(band ? [band.high] : []));
+  const range = max - min || 1;
+  const plotWidth = Math.max(width - LABEL_WIDTH, 1);
+  const x = (i: number) => 6 + (i / Math.max(points.length - 1, 1)) * (plotWidth - 12);
+  const y = (v: number) => 12 + (1 - (v - min) / range) * (HEIGHT - 24);
 
-  if (values.length === 0) {
-    return <Text style={styles.empty}>No data for this period yet.</Text>;
-  }
-
-  // Y axis covers the data and the band, with a little breathing room.
-  let min = Math.min(...values, ...(band ? [band.low] : []));
-  let max = Math.max(...values, ...(band ? [band.high] : []));
-  if (max === min) {
-    max += 1;
-    min -= 1;
-  }
-  const padY = (max - min) * 0.1;
-  min -= padY;
-  max += padY;
-
-  const plotW = Math.max(width - PAD.left - PAD.right, 1);
-  const plotH = HEIGHT - PAD.top - PAD.bottom;
-  const x = (i: number) => PAD.left + (points.length === 1 ? plotW / 2 : (i / (points.length - 1)) * plotW);
-  const y = (v: number) => PAD.top + (1 - (v - min) / (max - min)) * plotH;
-
-  // Build the line, lifting the pen over missing days instead of drawing through them.
+  // Lift the pen over missing days instead of drawing through them.
   let d = '';
   let penDown = false;
   points.forEach((p, i) => {
-    if (p.value == null) {
-      penDown = false;
-      return;
-    }
-    d += `${penDown ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.value).toFixed(1)} `;
-    penDown = true;
+    if (p.value != null) d += `${penDown ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.value).toFixed(1)} `;
+    penDown = p.value != null;
   });
 
   return (
@@ -67,114 +91,67 @@ export function MetricChart({
       {width > 0 && (
         <Svg width={width} height={HEIGHT}>
           {band && (
-            <Rect
-              x={PAD.left}
-              y={y(band.high)}
-              width={plotW}
-              height={Math.max(y(band.low) - y(band.high), 0)}
-              fill={colors.band}
-            />
-          )}
-          <Line x1={PAD.left} y1={PAD.top + plotH} x2={PAD.left + plotW} y2={PAD.top + plotH} stroke={colors.border} />
-          <SvgText x={PAD.left - 6} y={PAD.top + 10} fontSize={10} fill={colors.muted} textAnchor="end">
-            {formatValue(max)}
-          </SvgText>
-          <SvgText x={PAD.left - 6} y={PAD.top + plotH} fontSize={10} fill={colors.muted} textAnchor="end">
-            {formatValue(min)}
-          </SvgText>
-          <Path d={d} stroke={colors.line} strokeWidth={2} fill="none" />
-          {points.map((p, i) =>
-            p.value != null ? (
-              <Circle key={p.date} cx={x(i)} cy={y(p.value)} r={i === points.length - 1 ? 4 : 2} fill={colors.line} />
-            ) : null,
-          )}
-          {points.map((p, i) =>
-            checkInDates.has(p.date) ? (
-              <Circle
-                key={`c-${p.date}`}
-                cx={x(i)}
-                cy={p.value != null ? y(p.value) : PAD.top + plotH}
-                r={5}
-                fill={colors.accent}
-                stroke="#fff"
-                strokeWidth={1.5}
+            <>
+              <Rect
+                x={0}
+                y={y(band.high)}
+                width={plotWidth}
+                height={y(band.low) - y(band.high)}
+                rx={shape.md}
+                fill={colors.surfaceContainerHigh}
               />
+              {[band.high, band.low].map((edge) => (
+                <SvgText
+                  key={edge}
+                  x={width}
+                  y={y(edge) + 4}
+                  fontSize={12}
+                  fontFamily={fonts.text}
+                  fill={colors.onSurfaceVariant}
+                  textAnchor="end"
+                >
+                  {formatValue(edge)}
+                </SvgText>
+              ))}
+            </>
+          )}
+          <Path d={d} stroke={colors.outline} strokeWidth={2.5} fill="none" strokeLinejoin="round" strokeLinecap="round" />
+          {points.map((p, i) =>
+            p.value != null && (p.off || i === points.length - 1) ? (
+              <Circle key={p.date} cx={x(i)} cy={y(p.value)} r={5} fill={p.off ? dataColors.off : colors.onSurface} />
             ) : null,
           )}
-          <SvgText x={PAD.left} y={HEIGHT - 6} fontSize={10} fill={colors.muted}>
-            {shortLabel(points[0].date)}
-          </SvgText>
-          <SvgText x={PAD.left + plotW} y={HEIGHT - 6} fontSize={10} fill={colors.muted} textAnchor="end">
-            {shortLabel(points[points.length - 1].date)}
-          </SvgText>
         </Svg>
       )}
     </View>
   );
 }
 
-/**
- * Tiny trend line for the Today cards: the last couple of weeks, with the usual band
- * shaded. No labels; the card around it gives the numbers.
- */
-export function Sparkline({ values, band }: { values: (number | null)[]; band: { low: number; high: number } | null }) {
-  const [width, setWidth] = useState(0);
-  const height = 44;
-  const known = values.filter((v): v is number => v != null);
-  if (known.length < 2) return null;
-
-  let min = Math.min(...known, ...(band ? [band.low] : []));
-  let max = Math.max(...known, ...(band ? [band.high] : []));
-  if (max === min) {
-    max += 1;
-    min -= 1;
-  }
-  const x = (i: number) => 3 + (i / (values.length - 1)) * (width - 6);
-  const y = (v: number) => 4 + (1 - (v - min) / (max - min)) * (height - 8);
-
-  let d = '';
-  let penDown = false;
-  values.forEach((v, i) => {
-    if (v == null) {
-      penDown = false;
-      return;
-    }
-    d += `${penDown ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)} `;
-    penDown = true;
-  });
-  const lastIndex = values.length - 1;
-  const last = values[lastIndex];
-
+/** First and last date, with a mark under each check-in day. */
+export function ChartDates({ points, checkInDates, inset = 0 }: { points: ChartPoint[]; checkInDates: Set<string>; inset?: number }) {
   return (
-    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ height, marginTop: spacing.sm }}>
-      {width > 0 && (
-        <Svg width={width} height={height}>
-          {band && (
-            <Rect x={0} y={y(band.high)} width={width} height={Math.max(y(band.low) - y(band.high), 0)} rx={4} fill={colors.band} />
-          )}
-          <Path d={d} stroke={colors.line} strokeWidth={2} fill="none" strokeLinejoin="round" strokeLinecap="round" />
-          {last != null && <Circle cx={x(lastIndex)} cy={y(last)} r={4} fill={colors.line} stroke="#fff" strokeWidth={1.5} />}
-        </Svg>
-      )}
+    <View style={{ marginRight: inset }}>
+      <View style={styles.marks}>
+        {points.map((p) => (
+          <View key={p.date} style={styles.markSlot}>
+            {checkInDates.has(p.date) && <View style={styles.mark} />}
+          </View>
+        ))}
+      </View>
+      <View style={styles.dates}>
+        <Text style={styles.date}>{shortLabel(points[0].date)}</Text>
+        <Text style={styles.date}>{shortLabel(points[points.length - 1].date)}</Text>
+      </View>
     </View>
   );
 }
 
-export function ChartLegend() {
-  return (
-    <View style={styles.legend}>
-      <View style={[styles.swatch, { backgroundColor: colors.band }]} />
-      <Text style={styles.legendText}>Your usual range</Text>
-      <View style={[styles.dot, { backgroundColor: colors.accent }]} />
-      <Text style={styles.legendText}>Check-in</Text>
-    </View>
-  );
-}
+export const LINE_CHART_INSET = LABEL_WIDTH;
 
 const styles = StyleSheet.create({
-  empty: { color: colors.muted, paddingVertical: spacing.md },
-  legend: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.md, flexWrap: 'wrap' },
-  swatch: { width: 16, height: 10, borderRadius: 2, marginRight: 6 },
-  dot: { width: 10, height: 10, borderRadius: 5, marginRight: 6, marginLeft: spacing.md },
-  legendText: { color: colors.muted, fontSize: 13 },
+  marks: { flexDirection: 'row', height: 8, marginTop: spacing.sm },
+  markSlot: { flex: 1, alignItems: 'center' },
+  mark: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.onSurface },
+  dates: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.xs },
+  date: { ...type.caption, color: colors.onSurfaceVariant },
 });

@@ -1,4 +1,4 @@
-// The fixed list of resources Gemini is allowed to pick from.
+// The fixed list of outside resources on the Resources screen.
 // Firestore's `resources` collection is the source of truth in the app; this file
 // is what `npm run seed:resources` writes there, and the app falls back to it if
 // the collection is empty (for example before you have seeded it).
@@ -19,5 +19,15 @@ export const SEED_RESOURCES: Resource[] = [
   { id: 'camh', title: 'CAMH: mental health information', url: 'https://www.camh.ca', category: 'learn' },
 ];
 
-/** Shown when Gemini's reply can't be used. */
-export const DEFAULT_RESOURCE_IDS = ['good2talk', 'kids-help-phone'];
+/** Links that open the phone or SMS app. */
+export const CRISIS_LINES = [
+  { id: '988', name: '9-8-8 Suicide Crisis Helpline', call: 'tel:988', callLabel: 'Call 9-8-8', text: 'sms:988', textLabel: 'Text 9-8-8' },
+  {
+    id: 'kids-help-phone',
+    name: 'Kids Help Phone',
+    call: 'tel:18006686868',
+    callLabel: 'Call 1-800-668-6868',
+    text: 'sms:686868?body=CONNECT',
+    textLabel: 'Text CONNECT to 686868',
+  },
+];

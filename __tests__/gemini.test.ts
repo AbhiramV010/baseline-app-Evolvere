@@ -4,44 +4,57 @@ jest.mock('@react-native-firebase/ai', () => ({}));
 jest.mock('@react-native-firebase/app', () => ({}));
 jest.mock('@react-native-firebase/app-check', () => ({}));
 
+import { ROUTES } from '../src/config/routes';
 import { buildPrompt, parseGeminiResponse } from '../src/lib/gemini';
 
-const allowed = ['good2talk', 'sleep-foundation', 'bounceback'];
+const good = {
+  summary: 'Sleep was lower than your usual.',
+  primaryRouteId: 'wind-down',
+  backupRouteId: 'reset',
+  reason: 'An earlier night could help.',
+};
+const parse = (changes: object = {}) => parseGeminiResponse(JSON.stringify({ ...good, ...changes }));
+const words = (n: number) => Array.from({ length: n }, () => 'word').join(' ');
 
 describe('parseGeminiResponse', () => {
   it('accepts valid JSON', () => {
-    const out = parseGeminiResponse('{"summary":"Sleep was lower than your usual.","resourceIds":["good2talk"]}', allowed);
-    expect(out).toEqual({ summary: 'Sleep was lower than your usual.', resourceIds: ['good2talk'] });
+    expect(parse()).toEqual(good);
   });
 
   it('accepts JSON wrapped in code fences', () => {
-    const out = parseGeminiResponse('```json\n{"summary":"Kind words.","resourceIds":[]}\n```', allowed);
-    expect(out?.summary).toBe('Kind words.');
+    expect(parseGeminiResponse('```json\n' + JSON.stringify(good) + '\n```')).toEqual(good);
   });
 
-  it('drops ids that are not in the list, and duplicates', () => {
-    const out = parseGeminiResponse(
-      '{"summary":"Ok.","resourceIds":["good2talk","made-up","good2talk","bounceback"]}',
-      allowed,
-    );
-    expect(out?.resourceIds).toEqual(['good2talk', 'bounceback']);
+  it.each(['made-up', '', 'Wind-down', '/wind-down', null, 5, ['reset']])('rejects the unknown route id %j', (id) => {
+    expect(parse({ primaryRouteId: id })).toBeNull();
+    expect(parse({ backupRouteId: id })).toBeNull();
+  });
+
+  it('rejects the same route twice', () => {
+    expect(parse({ backupRouteId: 'wind-down' })).toBeNull();
   });
 
   it('returns null when the reply is not usable JSON', () => {
-    expect(parseGeminiResponse('Sorry, I cannot help with that.', allowed)).toBeNull();
-    expect(parseGeminiResponse('{"summary": 5, "resourceIds": []}', allowed)).toBeNull();
-    expect(parseGeminiResponse('{"summary": "hi"}', allowed)).toBeNull();
+    expect(parseGeminiResponse('Sorry, I cannot help with that.')).toBeNull();
+    expect(parseGeminiResponse('null')).toBeNull();
+    expect(parse({ summary: 5 })).toBeNull();
+    expect(parse({ summary: ' ' })).toBeNull();
+    expect(parse({ reason: undefined })).toBeNull();
+    expect(parseGeminiResponse('{"summary": "hi"}')).toBeNull();
   });
 
-  it('rejects summaries that name a condition', () => {
-    const out = parseGeminiResponse('{"summary":"This could be depression.","resourceIds":[]}', allowed);
-    expect(out).toBeNull();
+  it('rejects a summary or reason that names a condition', () => {
+    expect(parse({ summary: 'This could be depression.' })).toBeNull();
+    expect(parse({ reason: 'It helps with insomnia.' })).toBeNull();
+  });
+
+  it('only accepts reasons under 15 words', () => {
+    expect(parse({ reason: words(14) })?.reason).toBe(words(14));
+    expect(parse({ reason: words(15) })).toBeNull();
   });
 
   it('cuts summaries to 40 words', () => {
-    const long = Array.from({ length: 60 }, () => 'word').join(' ');
-    const out = parseGeminiResponse(JSON.stringify({ summary: long, resourceIds: [] }), allowed);
-    expect(out?.summary.split(/\s+/)).toHaveLength(40);
+    expect(parse({ summary: words(60) })?.summary.split(/\s+/)).toHaveLength(40);
   });
 });
 
@@ -53,20 +66,22 @@ describe('buildPrompt', () => {
     ],
     baseline: { sleepMin: 440, restingHr: 62, hrv: 45 },
     mood: 2,
-    resources: [{ id: 'good2talk', title: 'Good2Talk' }],
+    options: ['sleep', 'low-energy'],
   });
 
-  it('includes the numbers, medians, mood and resource ids', () => {
+  it('includes the numbers, medians, mood, options and every route', () => {
     expect(prompt).toContain('sleep (minutes) 300');
     expect(prompt).toContain('sleep (minutes) no data');
     expect(prompt).toContain('resting heart rate (bpm) 62');
     expect(prompt).toContain('Mood today: 2 out of 5');
-    expect(prompt).toContain('- good2talk: Good2Talk');
+    expect(prompt).toContain("What's going on: Sleep, Low energy.");
+    for (const r of ROUTES) expect(prompt).toContain(`- ${r.id}: ${r.title}`);
   });
 
   it('tells the model not to diagnose and to keep it short', () => {
     expect(prompt).toMatch(/Never diagnose/);
     expect(prompt).toMatch(/under 40 words/);
+    expect(prompt).toMatch(/under 15 words/);
     expect(prompt).toMatch(/kind/i);
   });
 

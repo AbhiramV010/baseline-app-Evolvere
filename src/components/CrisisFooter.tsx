@@ -1,8 +1,11 @@
 import { Linking, StyleSheet, Text, View } from 'react-native';
-import { colors, spacing } from '../theme';
+import { CRISIS_LINES } from '../config/resources';
+import { colors, spacing, type } from '../theme';
 
 // Opens the phone or SMS app. Errors are ignored: an emulator may have no dialer.
 const open = (url: string) => Linking.openURL(url).catch(() => {});
+
+const [helpline, kidsHelpPhone] = CRISIS_LINES;
 
 /** Shown at the bottom of every screen. Every number is tappable. */
 export function CrisisFooter() {
@@ -10,19 +13,19 @@ export function CrisisFooter() {
     <View style={styles.footer} accessibilityRole="summary">
       <Text style={styles.text}>
         Need help now?{' '}
-        <Text style={styles.link} accessibilityRole="link" onPress={() => open('tel:988')}>
+        <Text style={styles.link} accessibilityRole="link" onPress={() => open(helpline.call)}>
           Call
         </Text>{' '}
         or{' '}
-        <Text style={styles.link} accessibilityRole="link" onPress={() => open('sms:988')}>
+        <Text style={styles.link} accessibilityRole="link" onPress={() => open(helpline.text)}>
           text 9-8-8
         </Text>
         . Kids Help Phone:{' '}
-        <Text style={styles.link} accessibilityRole="link" onPress={() => open('tel:18006686868')}>
+        <Text style={styles.link} accessibilityRole="link" onPress={() => open(kidsHelpPhone.call)}>
           1-800-668-6868
         </Text>{' '}
         or{' '}
-        <Text style={styles.link} accessibilityRole="link" onPress={() => open('sms:686868?body=CONNECT')}>
+        <Text style={styles.link} accessibilityRole="link" onPress={() => open(kidsHelpPhone.text)}>
           text CONNECT to 686868
         </Text>
         .
@@ -32,13 +35,7 @@ export function CrisisFooter() {
 }
 
 const styles = StyleSheet.create({
-  footer: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-    backgroundColor: colors.card,
-  },
-  text: { fontSize: 13, lineHeight: 19, color: colors.muted, textAlign: 'center' },
-  link: { color: colors.primary, fontWeight: '600', textDecorationLine: 'underline' },
+  footer: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm, backgroundColor: colors.surface },
+  text: { ...type.caption, lineHeight: 20, color: colors.onSurfaceVariant, textAlign: 'center' },
+  link: { color: colors.primary, textDecorationLine: 'underline' },
 });
